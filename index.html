@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ky">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Photo Date Tagger — 400 сүрөт үчүн</title>
+    <style>
+      :root {
+        --bg: #0f1724;
+        --card: #0b1220;
+        --muted: #9aa4b2;
+        --accent: #06b6d4;
+      }
+      body {
+        margin: 0;
+        font-family: Inter, system-ui, Arial;
+        background: linear-gradient(180deg, #071027, #051025);
+        color: #e6eef6;
+      }
+      .wrap {
+        max-width: 1100px;
+        margin: 28px auto;
+        padding: 20px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+      }
+      .panel {
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.03),
+          rgba(255, 255, 255, 0.01)
+        );
+        border-radius: 12px;
+        padding: 16px;
+        margin-top: 16px;
+      }
+      .drop {
+        border: 2px dashed rgba(255, 255, 255, 0.06);
+        padding: 28px;
+        text-align: center;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      input[type="file"] {
+        display: none;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 380px;
+        gap: 16px;
+        margin-top: 16px;
+      }
+      .list {
+        max-height: 540px;
+        overflow: auto;
+        padding: 8px;
+        border-radius: 8px;
+      }
+      .item {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.01);
+        margin-bottom: 8px;
+      }
+      .thumb {
+        width: 64px;
+        height: 64px;
+        object-fit: cover;
+        border-radius: 6px;
+        background: #08101b;
+      }
+      .meta {
+        flex: 1;
+      }
+      .meta small {
+        color: var(--muted);
+      }
+      button {
+        background: var(--accent);
+        border: none;
+        padding: 8px 12px;
+        border-radius: 8px;
+        color: #052025;
+        cursor: pointer;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+      .progress {
+        height: 8px;
+        background: rgba(255, 255, 255, 0.04);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .bar {
+        height: 100%;
+        background: linear-gradient(90deg, var(--accent), #7ce7f0);
+        width: 0;
+      }
+      footer {
+        margin-top: 16px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .small {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      label.row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <img
+          src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44'><rect rx='8' width='44' height='44' fill='%2306b6d4'/><text x='22' y='28' font-size='18' text-anchor='middle' fill='white' font-family='Arial'>DT</text></svg>"
+          alt="logo"
+        />
+        <div>
+          <h1>Photo Date Tagger — сүрөттөргө дата кошуу (EXIF/OCR)</h1>
+          <div class="small">
+            400 сүрөт үчүн клиент жактан иштейт — эч кандай сервер кереги жок
+          </div>
+        </div>
+      </header>
+
+      <div class="panel">
+        <div class="drop" id="dropZone">
+          Файлдарды бул жерге сүйрөп же <button id="pickBtn">Тандоо</button>
+        </div>
+        <input id="fileInput" type="file" accept="image/*" multiple />
+
+        <div class="grid">
+          <div>
+            <div class="actions">
+              <button id="readExifBtn">EXIF даталарды окуу</button>
+              <button id="ocrBtn">OCR менен датаны табуу (экинчи ыкма)</button>
+              <button id="applyOverlayBtn">Дата текстин сүрөткө жаз</button>
+              <button id="renameBtn">Файл аттарына дата кошуу & ZIP</button>
+              <button id="downloadAllBtn">Бардыгын жүктөө (жарыя)</button>
+            </div>
+
+            <div class="panel list" id="filesList"></div>
+          </div>
+
+          <div>
+            <div class="panel">
+              <div class="small">Прогресс</div>
+              <div class="progress" style="margin-top: 8px">
+                <div class="bar" id="progressBar"></div>
+              </div>
+              <div id="status" class="small" style="margin-top: 8px">0/0</div>
+              <hr />
+              <div class="small">Настройкалар</div>
+              <div style="margin-top: 8px">
+                <label class="row"
+                  ><input id="overlayCheckbox" type="checkbox" checked />
+                  Сүрөттүн ылдыйкы оң бурчунан дата чыгаруу</label
+                >
+                <label class="row" style="margin-top: 8px"
+                  >Шрифт өлчөмү:
+                  <input
+                    id="fontSize"
+                    type="number"
+                    value="28"
+                    style="width: 80px; margin-left: 8px"
+                /></label>
+                <label class="row" style="margin-top: 8px"
+                  >Формат (rename):
+                  <select id="dateFormat">
+                    <option value="Y-M-D">YYYY-MM-DD</option>
+                    <option value="D-M-Y">DD-MM-YYYY</option>
+                    <option value="YMD">YYYYMMDD</option>
+                  </select></label
+                >
+              </div>
+              <hr />
+              <div class="small">Эскертүү</div>
+              <div class="small" style="margin-top: 8px">
+                EXIF датасы жок болсо OCR (тексттен окуу) аракет кылат. OCR
+                убакыт алат — чоң пакеттер үчүн процессти акырындап жүргүзүңүз.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer>
+          Колдонуу — сүрөттөрүңдү сүйрөп түшүр, «EXIF даталарды окуу» бас, жок
+          болсо «OCR менен датаны табуу», анан же файл атына датаны кошуп ZIP
+          кылып жүктө.
+        </footer>
+      </div>
+    </div>
+
+    <!-- CDN libraries: exif-js, tesseract.js, jszip, file-saver -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exif-js/2.3.0/exif.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <script>
+      // Simple client-side app
+      const fileInput = document.getElementById("fileInput");
+      const pickBtn = document.getElementById("pickBtn");
+      const dropZone = document.getElementById("dropZone");
+      const filesList = document.getElementById("filesList");
+      const readExifBtn = document.getElementById("readExifBtn");
+      const ocrBtn = document.getElementById("ocrBtn");
+      const applyOverlayBtn = document.getElementById("applyOverlayBtn");
+      const renameBtn = document.getElementById("renameBtn");
+      const downloadAllBtn = document.getElementById("downloadAllBtn");
+      const progressBar = document.getElementById("progressBar");
+      const status = document.getElementById("status");
+      const overlayCheckbox = document.getElementById("overlayCheckbox");
+      const fontSizeInput = document.getElementById("fontSize");
+      const dateFormat = document.getElementById("dateFormat");
+
+      let stateFiles = []; // {file, url, date, ocrText, processedBlob}
+
+      function humanizeDate(exif) {
+        // exif like "2019:08:21 14:22:11"
+        try {
+          if (!exif) return null;
+          const m = exif.match(/(\d{4}):(\d{2}):(\d{2})/);
+          if (!m) return null;
+          return `${m[1]}-${m[2]}-${m[3]}`;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function formatDate(iso, fmt) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (isNaN(d)) return iso;
+        const Y = d.getFullYear();
+        const M = String(d.getMonth() + 1).padStart(2, "0");
+        const D = String(d.getDate()).padStart(2, "0");
+        if (fmt === "D-M-Y") return `${D}-${M}-${Y}`;
+        if (fmt === "YMD") return `${Y}${M}${D}`;
+        return `${Y}-${M}-${D}`;
+      }
+
+      function addFiles(files) {
+        const arr = Array.from(files).slice(0, 800);
+        arr.forEach((file) => {
+          const url = URL.createObjectURL(file);
+          stateFiles.push({
+            file,
+            url,
+            date: null,
+            ocrText: null,
+            processedBlob: null,
+          });
+        });
+        renderList();
+      }
+
+      pickBtn.onclick = () => fileInput.click();
+      fileInput.onchange = (e) => addFiles(e.target.files);
+
+      ["dragenter", "dragover"].forEach((ev) => {
+        dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropZone.style.borderColor = "#1dd3e6";
+        });
+      });
+      ["dragleave", "drop"].forEach((ev) => {
+        dropZone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropZone.style.borderColor = "";
+        });
+      });
+      dropZone.addEventListener("drop", (e) => {
+        const dt = e.dataTransfer;
+        if (dt && dt.files) addFiles(dt.files);
+      });
+
+      function renderList() {
+        filesList.innerHTML = "";
+        stateFiles.forEach((it, idx) => {
+          const div = document.createElement("div");
+          div.className = "item";
+          const img = document.createElement("img");
+          img.className = "thumb";
+          img.src = it.url;
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          meta.innerHTML = `<div><strong>${it.file.name}</strong></div><small>${
+            it.date
+              ? "Дата: " + it.date
+              : it.ocrText
+              ? "OCR: " + it.ocrText
+              : "Дата — тактала элек"
+          }</small>`;
+          const btn = document.createElement("button");
+          btn.textContent = "Көрүү";
+          btn.onclick = () => openPreview(it);
+          div.appendChild(img);
+          div.appendChild(meta);
+          div.appendChild(btn);
+          filesList.appendChild(div);
+        });
+        status.innerText = `${stateFiles.length} сүрөт толтурулду`;
+      }
+
+      function openPreview(item) {
+        const w = window.open("", "_blank");
+        w.document.write(`<img src="${item.url}" style="max-width:100%">`);
+        w.document.title = item.file.name;
+      }
+
+      readExifBtn.addEventListener("click", async () => {
+        if (stateFiles.length === 0) return alert("Сүрөт кошун");
+        progressBar.style.width = "0%";
+        for (let i = 0; i < stateFiles.length; i++) {
+          const it = stateFiles[i];
+          status.innerText = `EXIF окуп жатам ${i + 1}/${stateFiles.length}`;
+          try {
+            await new Promise((res) => {
+              const fr = new FileReader();
+              fr.onload = () => {
+                try {
+                  const arr = new Uint8Array(fr.result);
+                  const tags = EXIF.readFromBinaryFile(arr);
+                  const dt =
+                    tags &&
+                    (tags.DateTimeOriginal || tags.DateTime || tags.CreateDate);
+                  if (dt) it.date = humanizeDate(dt) || dt;
+                } catch (e) {
+                  /*ignore*/
+                }
+                res();
+              };
+              fr.readAsArrayBuffer(it.file);
+            });
+          } catch (e) {
+            console.error(e);
+          }
+          progressBar.style.width = `${Math.round(
+            ((i + 1) / stateFiles.length) * 100
+          )}%`;
+        }
+        renderList();
+        status.innerText = "EXIF аяктады";
+      });
+
+      // OCR function using tesseract; limit concurrency
+      async function runOCROnFile(it) {
+        const maxDim = 1600;
+        // downscale to speed up
+        const img = await createImageBitmap(it.file);
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const c = new OffscreenCanvas(
+          Math.round(img.width * scale),
+          Math.round(img.height * scale)
+        );
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const blob = await c.convertToBlob({
+          type: "image/jpeg",
+          quality: 0.7,
+        });
+        const result = await Tesseract.recognize(
+          await blob.arrayBuffer(),
+          "eng"
+        );
+        return result.data.text;
+      }
+
+      ocrBtn.addEventListener("click", async () => {
+        if (stateFiles.length === 0) return alert("Сүрөт кошун");
+        // initialize worker pool
+        progressBar.style.width = "0%";
+        for (let i = 0; i < stateFiles.length; i++) {
+          const it = stateFiles[i];
+          status.innerText = `OCR: ${i + 1}/${stateFiles.length}`;
+          if (!it.date) {
+            try {
+              const text = await runOCROnFile(it);
+              it.ocrText = text.replace(/\n/g, " ");
+              // try extract date-like substring
+              const m = it.ocrText.match(
+                /(20\d{2}|19\d{2})[\.\-\/]?\s?(\d{1,2})[\.\-\/]?\s?(\d{1,2})/
+              );
+              if (m) {
+                // normalize
+                const Y = m[1];
+                const a = m[2].padStart(2, "0");
+                const b = m[3].padStart(2, "0");
+                it.date = `${Y}-${a}-${b}`;
+              } else {
+                // other patterns like DD/MM/YYYY
+                const m2 = it.ocrText.match(
+                  /(\d{1,2})[\.\-\/](\d{1,2})[\.\-\/](20\d{2})/
+                );
+                if (m2) {
+                  it.date = `${m2[3]}-${m2[2].padStart(
+                    2,
+                    "0"
+                  )}-${m2[1].padStart(2, "0")}`;
+                }
+              }
+            } catch (e) {
+              console.error(e);
+              it.ocrText = "(OCR ката)";
+            }
+          }
+          progressBar.style.width = `${Math.round(
+            ((i + 1) / stateFiles.length) * 100
+          )}%`;
+          renderList();
+        }
+        status.innerText = "OCR аяктады";
+      });
+
+      // draw overlay and create blob
+      async function overlayDateOnImage(it, dateStr) {
+        const imgBitmap = await createImageBitmap(it.file);
+        const canvas = new OffscreenCanvas(imgBitmap.width, imgBitmap.height);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(imgBitmap, 0, 0);
+        if (dateStr) {
+          const fontsize = Math.round(
+            (parseInt(fontSizeInput.value) || 28) * (imgBitmap.width / 1200)
+          );
+          ctx.font = `${fontsize}px sans-serif`;
+          ctx.textBaseline = "bottom";
+          const text = dateStr;
+          const padding = Math.round(fontsize * 0.6);
+          const metrics = ctx.measureText(text);
+          const tw = metrics.width;
+          const x = imgBitmap.width - tw - padding;
+          const y = imgBitmap.height - padding;
+          // background box
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.fillRect(
+            x - padding / 2,
+            y - fontsize - padding / 2,
+            tw + padding,
+            fontsize + padding
+          );
+          ctx.fillStyle = "white";
+          ctx.fillText(text, x, y);
+        }
+        const blob = await canvas.convertToBlob({
+          type: "image/jpeg",
+          quality: 0.92,
+        });
+        it.processedBlob = blob;
+      }
+
+      applyOverlayBtn.addEventListener("click", async () => {
+        if (stateFiles.length === 0) return alert("Сүрөт кошун");
+        progressBar.style.width = "0%";
+        for (let i = 0; i < stateFiles.length; i++) {
+          const it = stateFiles[i];
+          status.innerText = `Processing overlay ${i + 1}/${stateFiles.length}`;
+          const dateToUse = it.date || it.ocrText || "";
+          if (dateToUse) await overlayDateOnImage(it, dateToUse);
+          else it.processedBlob = it.file; // keep original
+          progressBar.style.width = `${Math.round(
+            ((i + 1) / stateFiles.length) * 100
+          )}%`;
+        }
+        status.innerText = "Overlay даяр";
+        renderList();
+        alert(
+          'Сүрөттөрдөн даталарды сүрөткө жазуу аяктады. Эми "Файл аттарына дата кошуу & ZIP" басып жүктөй аласыз.'
+        );
+      });
+
+      renameBtn.addEventListener("click", async () => {
+        if (stateFiles.length === 0) return alert("Сүрөт кошун");
+        const zip = new JSZip();
+        progressBar.style.width = "0%";
+        for (let i = 0; i < stateFiles.length; i++) {
+          const it = stateFiles[i];
+          status.innerText = `ZIP даярдоо ${i + 1}/${stateFiles.length}`;
+          // choose blob
+          const blob = it.processedBlob || it.file;
+          // pick date string
+          const dateStr = it.date || it.ocrText || "";
+          let name = it.file.name.replace(/\s+/g, "_");
+          if (dateStr) {
+            const d = new Date(dateStr);
+            if (!isNaN(d)) {
+              name = `${formatDate(d, dateFormat.value)}_${name}`;
+            } else {
+              // if dateStr already looks like YYYY-MM-DD
+              name = `${dateStr}_${name}`;
+            }
+          }
+          const arr = await blob.arrayBuffer();
+          zip.file(name, arr);
+          progressBar.style.width = `${Math.round(
+            ((i + 1) / stateFiles.length) * 100
+          )}%`;
+        }
+        status.innerText = "ZIP сти түзүп жатам...";
+        const content = await zip.generateAsync({ type: "blob" }, (meta) => {
+          progressBar.style.width = `${Math.round(meta.percent)}%`;
+        });
+        saveAs(content, "photos_with_dates.zip");
+        status.innerText = "ZIP даяр жана жүктөлдү";
+      });
+
+      downloadAllBtn.addEventListener("click", async () => {
+        // download individually processed ones in a zip
+        renameBtn.click();
+      });
+
+      // clean up object URLs on page unload
+      window.addEventListener("beforeunload", () => {
+        stateFiles.forEach((f) => {
+          try {
+            URL.revokeObjectURL(f.url);
+          } catch (e) {}
+        });
+      });
+    </script>
+  </body>
+</html>
